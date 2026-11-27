@@ -699,3 +699,56 @@ canvas.pseudo-fullscreen {
   height: 60px;
   font-size: 0.75rem;
 }
+
+
+/* =====================  HINT BUTTON  ===================== */
+#hint-btn {
+  background: #ffd24a;
+  color: #0a0508;
+  border: none;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+  font-weight: 900;
+  font-family: 'Orbitron', sans-serif;
+  cursor: pointer;
+  margin-left: 8px;
+  box-shadow: 0 0 10px rgba(255, 210, 74, 0.8);
+  transition: all 0.2s ease;
+  pointer-events: auto; /* CRUCIAL: Allows clicking inside the HUD */
+  vertical-align: middle;
+}
+
+#hint-btn:hover {
+  background: #fff;
+  transform: scale(1.1);
+}
+
+#hint-btn.active {
+  background: #00ffff;
+  box-shadow: 0 0 15px #00ffff;
+}
+
+/* =====================  HOVER SELECTION MENU  ===================== */
+.hover-option {
+  border: 2px solid #444;
+  padding: 25px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  width: 220px;
+  background: rgba(20, 20, 30, 0.9);
+  transition: all 0.2s ease;
+  text-align: center;
+  pointer-events: auto; /* Important for mobile touch */
+}
+
+.hover-option h3 { font-size: 24px; margin-bottom: 5px; color: #fff; }
+.hover-option p { font-size: 12px; letter-spacing: 1px; }
+
+.hover-option.active {
+  border-color: #00ffff;
+  box-shadow: 0 0 25px rgba(0, 255, 255, 0.6);
+  background: rgba(0, 50, 80, 0.9);
+  transform: scale(1.05);
+}

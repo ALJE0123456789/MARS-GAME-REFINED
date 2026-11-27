@@ -56,6 +56,7 @@
         <div><kbd>P</kbd> Pause</div>
         <div><kbd>M</kbd> Mute</div>
         <div><kbd>Double Tap</kbd> Fullscreen</div>
+        <div><kbd>H</kbd> Toggle Hint Arrow</div>
       </div>
     </div>
   </div>
@@ -68,7 +69,28 @@
       <button id="resume-btn" class="btn-primary">RESUME</button>
     </div>
   </div>
-
+  <!-- ============ HOVER SELECTION MENU ============ -->
+  <div id="hover-menu" class="overlay" style="display:none; z-index: 600;">
+    <div class="overlay-content" style="max-width: 700px;">
+      <h2 style="color: #00ffff; text-shadow: 0 0 15px #00ffff;">SELECT HOVERCRAFT</h2>
+      
+      <div style="display: flex; gap: 20px; justify-content: center; margin-top: 30px;">
+        <div class="hover-option active" data-type="SS-001">
+          <h3>SS-001</h3>
+          <p style="color: #aaa;">Standard Issue</p>
+          <p style="color: #ff7a1a; font-weight: bold; margin-top: 10px;">Planet Exploration</p>
+        </div>
+        
+        <div class="hover-option" data-type="PHOBO-001">
+          <h3>PHOBO-001</h3>
+          <p style="color: #aaa;">Prototype</p>
+          <p style="color: #00ffff; font-weight: bold; margin-top: 10px;">Required for Orbital Flight</p>
+        </div>
+      </div>
+      
+      <p style="margin-top: 25px; font-size: 14px; color: #888;">Use <kbd>←</kbd> <kbd>→</kbd> or Touch to select. Press <kbd>Enter</kbd> to confirm.</p>
+    </div>
+  </div>
   <!-- ============ GAME OVER OVERLAY ============ -->
   <div id="gameover" class="overlay" style="display:none">
     <div class="overlay-content">
@@ -109,11 +131,14 @@
       </div>
     </div>
     <!-- Top-right : Current objective -->
-    <div class="hud-panel top-right">
-      <div class="objective-label">OBJECTIVE</div>
-      <div id="objective">Awaiting assignment…</div>
-      <div id="task-progress-hint" class="progress-hint"></div>
-    </div>
+  <div class="hud-panel top-right">
+  <div class="objective-label">
+    OBJECTIVE 
+    <button id="hint-btn" title="Show direction">?</button>
+  </div>
+  <div id="objective">Awaiting assignment…</div>
+  <div id="task-progress-hint" class="progress-hint"></div>
+</div>
 
     <!-- Bottom-left : Vitals -->
     <div class="hud-panel bottom-left">

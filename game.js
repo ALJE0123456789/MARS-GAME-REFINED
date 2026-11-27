@@ -10,6 +10,11 @@
 // 0. CONFIG
 // ---------------------------------------------------------------------
 const TASK_COUNT  = 50;       // tasks needed to win
+// --- MENU GLOBAL STATE ---
+let isHoverMenuOpen = false;
+let selectedHoverIndex = 0;
+let currentBayForMenu = null;
+const hoverTypes = ['SS-001', 'PHOBO-001'];
 const DAY_LENGTH  = 900;      // seconds for one full Mars day/night cycle
 const R_PLANET    = 6000;     // radius of the curved planet under the map (space view)
 const PLANET_DROP = 45;       // planet surface sits this far under the terrain
@@ -906,7 +911,30 @@ const stationGroup = new THREE.Group(); stationGroup.position.set(STATION.x, STA
   outpost('station', 'Orbital Station', 'Realign Orbital Array', 1, STATION.x - 40, STATION.y, STATION.z, 14);
 })();
 buildBay('station', 'Station Bay', STATION.x + 40, STATION.y, STATION.z, 0, 24, false);
+// ---------------------------------------------------------------------
+// 14.5 PHOBOS (Far away in the sky)
+// ---------------------------------------------------------------------
+const phobosGroup = new THREE.Group();
+phobosGroup.position.set(2500, 1800, -3500); // Pushed way back into orbit
+scene.add(phobosGroup);
 
+const phobosMesh = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(250, 2), // Made it slightly bigger so it looks good from a distance
+    stdMat(0x887766, { roughness: 0.9, flatShading: true })
+);
+phobosGroup.add(phobosMesh);
+
+const phobosCrystal = mesh(
+    new THREE.OctahedronGeometry(20), 
+    stdMat(0x00ffff, { emissive: 0x00ffff, emissiveIntensity: 2 }), 
+    0, 260, 0, phobosGroup
+);
+ANIMS.push((dt, t) => { 
+    phobosCrystal.rotation.y += dt * 1.5; 
+    phobosCrystal.position.y = 260 + Math.sin(t * 2) * 5; 
+});
+
+outpost('phobos', 'Phobos Surface', 'Collect Ice Sample', 3, 2500, 1800, -3500, 30);
 // ---------------------------------------------------------------------
 // 15. MODELS : astronaut + hover   (instances are created in Part 2)
 // ---------------------------------------------------------------------
@@ -943,11 +971,21 @@ function setRoleColor(av, hex) {
   av.visorMat.color.copy(lin(hex)); av.visorMat.emissive.copy(lin(hex)); av.accent.color.copy(lin(hex)); av.accent.emissive.copy(lin(hex));
 }
 
-function buildHover() {
+function buildHover(type = 'SS-001') {
   const g = new THREE.Group();
-  const white = stdMat(0xeeeef4, { metalness: 0.55, roughness: 0.28 }), dark = stdMat(0x1f2229, { metalness: 0.8, roughness: 0.4 });
-  const accent = stdMat(0xff7a1a, { emissive: 0xff4a00, emissiveIntensity: 0.8, metalness: 0.3 });
+  
+  // --- COLOR OVERRIDES FOR PHOBO-001 ---
+  let bodyColor = type === 'PHOBO-001' ? 0x8b0000 : 0xeeeef4; // Dark Red vs White
+  let accentColor = type === 'PHOBO-001' ? 0x00ffff : 0xff7a1a; // Cyan vs Orange
+  let glowColor = type === 'PHOBO-001' ? 0x00ffff : 0xff4a00;
+  
+  const white = stdMat(bodyColor, { metalness: 0.55, roughness: 0.28 });
+  const dark = stdMat(0x1f2229, { metalness: 0.8, roughness: 0.4 });
+  const accent = stdMat(accentColor, { emissive: glowColor, emissiveIntensity: 0.8, metalness: 0.3 });
   const canopyMat = stdMat(0x2a6bff, { emissive: 0x0a2a66, metalness: 1, roughness: 0.05, transparent: true, opacity: 0.6 });
+  
+  // Make sure it ends with: return { group: g, flames, mainFlame, spot, glow, navL, navR, canopyMat, radius: 9, rideH: 3 };
+
   mesh(new THREE.SphereGeometry(5, 28, 18), white, 0, 2.9, 0, g).scale.set(1.1, 0.55, 1.9);
   mesh(new THREE.SphereGeometry(5, 24, 14), dark, 0, 1.9, 0, g).scale.set(1.0, 0.32, 1.75);
   mesh(new THREE.SphereGeometry(3, 20, 14), canopyMat, 0, 4.3, 2.6, g, false).scale.set(0.95, 0.7, 1.5);
@@ -1050,7 +1088,21 @@ function setBeacon(pos, hex) {
   beacon.group.position.copy(pos); beacon.group.visible = true;
   beacon.mats.forEach(m => m.color.copy(lin(hex)));
 }
+// --- QUEST ARROW SETUP ---
+const arrowDir = new THREE.Vector3();
+const questArrow = new THREE.ArrowHelper(arrowDir, new THREE.Vector3(0, 0, 0), 15, 0x00ffff, 5, 3);
+questArrow.visible = false; // Hidden by default
+scene.add(questArrow);
 
+// Button Click Event
+function toggleHint() {
+    if (G.state === 'playing') {
+        questArrow.visible = !questArrow.visible;
+        document.getElementById('hint-btn').classList.toggle('active', questArrow.visible);
+        SND.play('click'); // Play a satisfying click sound
+    }
+}
+document.getElementById('hint-btn').addEventListener('click', toggleHint);
 /* =====================================================================
    END OF PART 1.
    Part 2 expects these globals from Part 1:
@@ -1102,12 +1154,31 @@ function setKey(code, v) {
   }
 }
 window.addEventListener('keydown', e => {
+  if (typeof isHoverMenuOpen !== 'undefined' && isHoverMenuOpen) {
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
+          selectedHoverIndex = Math.max(0, selectedHoverIndex - 1);
+          updateHoverMenuUI();
+      } else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
+          selectedHoverIndex = Math.min(1, selectedHoverIndex + 1);
+          updateHoverMenuUI();
+      } else if (e.code === 'Enter' || e.code === 'Space') {
+          confirmHoverSelection();
+      } else if (e.code === 'Escape' || e.code === 'KeyE') {
+          // ADD THIS: Let E or Escape close the menu
+          document.getElementById('hover-menu').style.display = 'none';
+          isHoverMenuOpen = false;
+      }
+      e.preventDefault();
+      return; 
+  }
+  // --------------------------------------
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && G.state !== 'menu') e.preventDefault();
   if (e.repeat) return;
   setKey(e.code, true);
   if (G.state === 'paused' && e.code === 'KeyP') return resumeGame();
   if (G.state !== 'playing') return;
   if (e.code === 'KeyE') pressed.e = true;
+  else if (e.code === 'KeyH') toggleHint();
   else if (e.code === 'Digit1') switchRole(1);
   else if (e.code === 'Digit2') switchRole(2);
   else if (e.code === 'Digit3') switchRole(3);
@@ -1159,6 +1230,39 @@ const hv = { obj: buildHover(), alive: false, occ: false, spawn: null, pos: V3(0
              pitch: 0, roll: 0, fuel: 100, hull: 100, alt: 0, warnedFuel: false, spd: 0 };
 hv.obj.group.rotation.order = 'YXZ'; hv.obj.group.visible = false; hv.obj.glow.visible = false; scene.add(hv.obj.group);
 G.spawnCd = 0; G.event = null; G.nextEvent = 45; G.eventEnd = 0;
+
+function openHoverMenu(bay) {
+    isHoverMenuOpen = true;
+    selectedHoverIndex = 0;
+    currentBayForMenu = bay;
+    document.getElementById('hover-menu').style.display = 'flex';
+    updateHoverMenuUI();
+    SND.play('click');
+}
+
+function updateHoverMenuUI() {
+    document.querySelectorAll('.hover-option').forEach((el, i) => {
+        el.classList.toggle('active', i === selectedHoverIndex);
+    });
+}
+
+function confirmHoverSelection() {
+    document.getElementById('hover-menu').style.display = 'none';
+    isHoverMenuOpen = false;
+    
+    // Pass 'false' for instant, and the selected type
+    deployHover(currentBayForMenu, false, hoverTypes[selectedHoverIndex]);
+}
+
+// Touch / Click support for mobile
+document.querySelectorAll('.hover-option').forEach((el, i) => {
+    el.addEventListener('click', () => {
+        if (!isHoverMenuOpen) return;
+        selectedHoverIndex = i;
+        updateHoverMenuUI();
+        confirmHoverSelection(); // Instantly confirm on touch
+    });
+});
 
 function burst(x, y, z, hex, n, speed, size = 2.2) {
   for (let i = 0; i < n; i++) sparks.emit(x, y, z, rand(-1, 1) * speed, rand(-0.3, 1) * speed, rand(-1, 1) * speed, rand(0.5, 1.3), size, 0.2, hex, 1, 20);
@@ -1285,13 +1389,50 @@ function updatePlayer(dt) {
 // ---------------------------------------------------------------------
 // 23. HOVER  (deploy, fly, fuel, hull, crash)
 // ---------------------------------------------------------------------
-function deployHover(bay, instant) {
-  if (G.spawnCd > 0 && !instant) { toast(`Hover fabricator recharging: ${Math.ceil(G.spawnCd)}s`); SND.play('deny'); return; }
-  if (hv.alive) burst(hv.pos.x, hv.pos.y + 3, hv.pos.z, 0x66e8ff, 26, 30);          // old hover is recalled
-  hv.alive = true; hv.occ = false; hv.fuel = 100; hv.hull = 100; hv.vel.set(0, 0, 0); hv.heading = Math.PI; hv.pitch = hv.roll = 0; hv.warnedFuel = false;
-  hv.pos.set(bay.x, bay.y + (instant ? 0.5 : 90), bay.z); hv.spawn = instant ? null : { t: 0, y0: bay.y + 90, bay };
-  hv.obj.group.visible = true; hv.obj.glow.visible = true; G.spawnCd = 12;
-  if (!instant) { spawnBeam.visible = true; SND.play('spawn'); toast(`HOVER DEPLOYED  ·  ${bay.name}`); }
+function deployHover(bay, instant, type = 'SS-001') {
+  if (G.spawnCd > 0 && !instant) { 
+      toast(`Hover fabricator recharging: ${Math.ceil(G.spawnCd)}s`); 
+      SND.play('deny'); 
+      return; 
+  }
+  
+  if (hv.alive) burst(hv.pos.x, hv.pos.y + 3, hv.pos.z, 0x66e8ff, 26, 30); // old hover is recalled
+  
+  // --- NEW: DESTROY OLD MODEL & BUILD NEW ONE ---
+  if (hv.obj && hv.obj.group) {
+      scene.remove(hv.obj.group);
+  }
+  hv.obj = buildHover(type);
+  hv.obj.group.rotation.order = 'YXZ'; 
+  hv.obj.group.visible = false; 
+  hv.obj.glow.visible = false; 
+  scene.add(hv.obj.group);
+  
+  // --- SET STATS BASED ON TYPE ---
+  hv.alive = true; 
+  hv.occ = false; 
+  hv.type = type;
+  hv.isPhobo = (type === 'PHOBO-001');
+  hv.fuel = 100;
+  hv.hull = 100; 
+  hv.vel.set(0, 0, 0); 
+  hv.heading = Math.PI; 
+  hv.pitch = hv.roll = 0; 
+  hv.warnedFuel = false;
+  
+  // --- POSITION & SPAWN BEAM ---
+  hv.pos.set(bay.x, bay.y + (instant ? 0.5 : 90), bay.z); 
+  hv.spawn = instant ? null : { t: 0, y0: bay.y + 90, bay };
+  
+  hv.obj.group.visible = true; 
+  hv.obj.glow.visible = true; 
+  G.spawnCd = 12;
+  
+  if (!instant) { 
+      spawnBeam.visible = true; 
+      SND.play('spawn'); 
+      toast(`HOVER DEPLOYED  ·  ${type}`); // Updated to show the hover name!
+  }
 }
 function damageHover(d) {
   if (!hv.alive || d <= 0) return;
@@ -1361,13 +1502,28 @@ function updateHover(dt) {
 
   // fuel & repairs
   if (occ && hv.fuel > 0) {
+    // We check if it's the Phobo. If so, we multiply the drain by 0.05 (making it 20x more efficient).
+    // Otherwise, it's 1.0 (normal drain).
+    const drainMultiplier = hv.isPhobo ? 0.05 : 1.0; 
+    
     const use = 0.25 + Math.max(0, thr) * 0.7 + (up ? 2.6 : 0) + (boost ? 4 : 0);
-    hv.fuel = Math.max(0, hv.fuel - use * dt * (hv.alt < 4 && !up && thr === 0 ? 0.2 : 1));
+    
+    // Apply the multiplier to the fuel drain
+    hv.fuel = Math.max(0, hv.fuel - (use * drainMultiplier) * dt * (hv.alt < 4 && !up && thr === 0 ? 0.2 : 1));
+    
     if (hv.fuel <= 0 && !hv.warnedFuel) { hv.warnedFuel = true; toast('FUEL EMPTY  ·  engines offline!', 3500); SND.play('alarm'); }
   }
+
   let atBay = false; for (const b of SPAWNERS) if (Math.hypot(nx - b.x, nz - b.z) < 24 && Math.abs(ny - b.y) < 14) { atBay = true; break; }
   const resting = hv.alt < 6 && hv.spd < 14;
-  if (resting) { hv.fuel = Math.min(100, hv.fuel + (atBay ? 22 : 2.5) * dt); if (atBay) hv.hull = Math.min(100, hv.hull + 8 * dt); }
+  
+  // If resting, regen fuel. (Phobo can also regen slightly faster)
+  if (resting) { 
+      const regenRate = hv.isPhobo ? 40 : 22; // Phobo recharges almost twice as fast at the bay
+      hv.fuel = Math.min(100, hv.fuel + (atBay ? regenRate : 2.5) * dt); 
+      if (atBay) hv.hull = Math.min(100, hv.hull + 8 * dt); 
+  }
+  
   if (hv.fuel > 15) hv.warnedFuel = false;
 
   // visuals
@@ -1402,10 +1558,20 @@ function updateInteract(dt) {
   }
   const x = p.pos.x, y = p.pos.y, z = p.pos.z;
   let bay = null; for (const b of SPAWNERS) if (Math.hypot(x - b.console.x, z - b.console.z) < 10 && Math.abs(y - b.y) < 12) { bay = b; break; }
-  if (bay) {
-    prompt = G.spawnCd > 0 ? `Hover fabricator recharging: ${Math.ceil(G.spawnCd)}s` : hv.alive ? 'Press E to recall hover to this bay' : 'Press E to deploy a hover';
-    if (pressed.e) deployHover(bay);
-  } else if (hv.alive && !hv.spawn && Math.hypot(x - hv.pos.x, z - hv.pos.z) < 14 && Math.abs(y - hv.pos.y) < 10) {
+      if (bay) {
+    prompt = G.spawnCd > 0 ? `Hover fabricator recharging: ${Math.ceil(G.spawnCd)}s` : 'Press E to open Hover Fabricator';
+    
+    if (pressed.e) {
+        // If you want to destroy the old hover when opening the menu:
+        if (hv.alive) {
+            hv.alive = false;
+            if (hv.obj && hv.obj.group) hv.obj.group.visible = false;
+            if (hv.obj && hv.obj.glow) hv.obj.glow.visible = false;
+        }
+        openHoverMenu(bay); 
+    }
+  }
+   else if (hv.alive && !hv.spawn && Math.hypot(x - hv.pos.x, z - hv.pos.z) < 14 && Math.abs(y - hv.pos.y) < 10) {
     prompt = 'Press E to board hover'; if (pressed.e) enterHover();
   } else if (Math.hypot(x - O2_TOWER.x, z - O2_TOWER.z) < O2_TOWER.radius && Math.abs(y - O2_TOWER.y) < 12) {
     if (p.role !== 3) prompt = 'O2 Tower requires MEDIC (press 3)';
@@ -1421,7 +1587,9 @@ function updateInteract(dt) {
     }
   } else if (taskIdx < tasks.length) {
     const t = tasks[taskIdx];
-    if (Math.hypot(x - t.pos.x, z - t.pos.z) < t.radius && Math.abs(y - t.pos.y) < 8) {
+    
+    // FIXED: Removed the strict Y-axis check (< 8) so you can do tasks on platforms!
+    if (Math.hypot(x - t.pos.x, z - t.pos.z) < t.radius) {
       if (p.role === t.role) {
         prompt = `Hold E to ${t.text}`;
         if (keys.e) {
@@ -1429,15 +1597,28 @@ function updateInteract(dt) {
           p.power = Math.min(100, p.power + dt * 8);
           if (Math.random() < 0.2) SND.play('work');
           if (Math.random() < 0.6) sparks.emit(x + Math.sin(p.face) * 2, y + 2.8, z + Math.cos(p.face) * 2, rand(-8, 8), rand(2, 10), rand(-8, 8), 0.5, 1.4, 0.1, 0xffd24a, 1, 30);
-          if (p.taskProg >= 100) completeTask();
+          
+          // Complete the task
+          if (p.taskProg >= 100) {
+              completeTask();
+              show('task-bar-bg', false); // Hide the progress bar when done
+          }
         }
       } else prompt = `Requires ${ROLES[t.role].name}  (press ${t.role})`;
     }
   }
   if (!working) p.taskProg = Math.max(0, p.taskProg - dt * 50);
+  
+  // Update the UI progress bar
+  if (working || p.taskProg > 0) {
+      bar('task-bar', p.taskProg);
+      show('task-bar-bg', true);
+  } else {
+      show('task-bar-bg', false);
+  }
+
   return prompt;
 }
-
 // ---------------------------------------------------------------------
 // 25. SURVIVAL (oxygen / power)
 // ---------------------------------------------------------------------
@@ -1607,7 +1788,7 @@ function updateHUD(dt, prompt) {
   if (p.o2cd > 0) { show('o2-cooldown', true); txt('o2-cooldown', `RECHARGING: ${Math.ceil(p.o2cd)}s`); } else show('o2-cooldown', false);
   show('hover-panel', inH, 'block');
   if (inH) {
-    bar('fuel-bar', hv.fuel); txt('fuel-val', Math.floor(hv.fuel) + '%'); bar('hull-bar', hv.hull); txt('hull-val', Math.floor(hv.hull) + '%');
+    txt('fuel-value', Math.max(0, Math.round(hv.fuel)) + '%'); bar('fuel-bar', hv.fuel); bar('hull-bar', hv.hull); txt('hull-val', Math.floor(hv.hull) + '%');
     txt('spd-val', Math.round(hv.spd * 1.8)); txt('alt-val', Math.max(0, Math.round(hv.pos.y)));
     txt('st-dist', Math.round(Math.hypot(hv.pos.x - STATION.x, hv.pos.y - STATION.y, hv.pos.z - STATION.z)));
     cls('fuel-bar', 'warn', hv.fuel < 20); cls('hull-bar', 'warn', hv.hull < 35);
@@ -1708,11 +1889,31 @@ bar('o2-bar', player.o2);
 bar('power-bar', player.power);
 // Add this inside your main game loop:
 if (player.inHover && hv.alive) {
-  txt('fuel-value', Math.round(hv.fuel) + '%');
+  txt('fuel-value', Math.max(0, Math.round(hv.fuel)) + '%');
+  bar('fuel-bar', hv.fuel);
   txt('hull-value', Math.round(hv.hull) + '%');
   txt('spd-value', Math.round(hv.spd || 0)); 
   txt('alt-value', Math.round(hv.alt || 0) + 'm');
 }
+// --- UPDATE QUEST ARROW ---
+if (questArrow.visible && tasks.length > 0 && taskIdx < tasks.length) {
+    let currentTask = tasks[taskIdx];
+    
+    if (currentTask.pos) {
+        // Position arrow above the player
+        questArrow.position.copy(player.pos);
+        questArrow.position.y += 12; // 12 units above the player's head
+
+        // Point towards target
+        arrowDir.subVectors(currentTask.pos, questArrow.position).normalize();
+        questArrow.setDirection(arrowDir);
+        
+        // Color-code the arrow based on the required role
+        let roleColor = currentTask.role === 1 ? 0x3498db : (currentTask.role === 2 ? 0x2ecc71 : 0xe74c3c);
+        questArrow.setColor(new THREE.Color(roleColor));
+    }
+}
+
   renderer.render(scene, camera);
 }
 switchRole(1);
