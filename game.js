@@ -1001,6 +1001,32 @@ const domeLight = new THREE.PointLight(0x66ffff, 3, 150);
 domeLight.position.set(60, 270, 0);
 phobosGroup.add(domeLight);
 
+// --- TO FIX THE FLOOR GAP ---
+
+// 1. A visual bridge connecting the landing pad to the dome
+const bridgeMat = stdMat(0x333333, { metalness: 0.8, roughness: 0.4 });
+const bridge = new THREE.Mesh(new THREE.BoxGeometry(40, 2, 16), bridgeMat);
+bridge.position.set(0, 249, 0); // Right between the pad (-60) and dome (60)
+phobosGroup.add(bridge);
+
+// Glowing edge lines for the bridge
+const bridgeGlow = new THREE.Mesh(new THREE.BoxGeometry(40, 0.2, 0.5), glowMat(0x00ffff, 1));
+bridgeGlow.position.set(0, 250.1, -8);
+phobosGroup.add(bridgeGlow);
+const bridgeGlow2 = bridgeGlow.clone();
+bridgeGlow2.position.z = 8;
+phobosGroup.add(bridgeGlow2);
+
+// 2. Invisible walkable floor covering the ENTIRE top base area
+// This ensures you never fall through the gap again
+walkables.push({ 
+    type: 'rect', 
+    minX: PHOBOS_X - 100, 
+    maxX: PHOBOS_X + 110, 
+    minZ: PHOBOS_Z - 50, 
+    maxZ: PHOBOS_Z + 50, 
+    y: PHOBOS_Y + 250 
+});
 // Set the objective
 outpost('phobos', 'Phobos Habitat', 'Collect Ice Sample', 3, PHOBOS_X + 60, PHOBOS_Y + 250, PHOBOS_Z, 40);
 // Make the whole moon a solid object so you can't fly through it
