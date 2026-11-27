@@ -312,9 +312,25 @@ const planetTex = canvasTex(1024, 512, (c, w, h) => {
     c.beginPath(); c.ellipse(x, y, rad, rad * (0.4 + r() * 0.6), r() * 3, 0, 7); c.fill();
   }
 });
+// the planet itself (Mars)
 const planet = new THREE.Mesh(new THREE.SphereGeometry(R_PLANET, 128, 64),
   new THREE.MeshStandardMaterial({ map: planetTex, roughness: 1, metalness: 0 }));
-planet.position.y = -R_PLANET - PLANET_DROP; planet.receiveShadow = false; scene.add(planet);
+planet.position.y = -R_PLANET - PLANET_DROP; 
+planet.receiveShadow = false; 
+scene.add(planet);
+
+// Add an Atmosphere Glow around Mars
+const atmosphereGeo = new THREE.SphereGeometry(R_PLANET + 100, 64, 64);
+const atmosphereMat = new THREE.MeshBasicMaterial({
+    color: 0xff8844, // Mars orange glow
+    transparent: true,
+    opacity: 0.3,
+    side: THREE.BackSide, // Renders on the inside
+    blending: THREE.AdditiveBlending
+});
+const atmosphere = new THREE.Mesh(atmosphereGeo, atmosphereMat);
+atmosphere.position.copy(planet.position);
+scene.add(atmosphere);
 
 // Day/night + atmosphere/space transition. focus = player or hover position.
 const PAL = {
@@ -912,29 +928,90 @@ const stationGroup = new THREE.Group(); stationGroup.position.set(STATION.x, STA
 })();
 buildBay('station', 'Station Bay', STATION.x + 40, STATION.y, STATION.z, 0, 24, false);
 // ---------------------------------------------------------------------
-// 14.5 PHOBOS (Far away in the sky)
+// 14.5 PHOBOS (Rocky Moon + Habitat)
 // ---------------------------------------------------------------------
 const phobosGroup = new THREE.Group();
-phobosGroup.position.set(2500, 1800, -3500); // Pushed way back into orbit
+const PHOBOS_X = 2500, PHOBOS_Y = 1800, PHOBOS_Z = -3500;
+phobosGroup.position.set(PHOBOS_X, PHOBOS_Y, PHOBOS_Z);
 scene.add(phobosGroup);
 
+// 1. Rocky Moon Geometry
+const phobosGeo = new THREE.IcosahedronGeometry(250, 4);
+const posAttr = phobosGeo.attributes.position;
+for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i), y = posAttr.getY(i), z = posAttr.getZ(i);
+    // Displace vertices using noise to make it rocky and irregular
+    const noise = perlin(x * 0.05, z * 0.05) * 25 + perlin(x * 0.1, y * 0.1) * 10;
+    posAttr.setXYZ(i, x + noise, y + noise, z + noise);
+}
+phobosGeo.computeVertexNormals();
+
 const phobosMesh = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(250, 2), // Made it slightly bigger so it looks good from a distance
-    stdMat(0x887766, { roughness: 0.9, flatShading: true })
+    phobosGeo,
+    stdMat(0x8a7866, { roughness: 1, metalness: 0, flatShading: true })
 );
 phobosGroup.add(phobosMesh);
 
+// 2. The Landing Pad (outside the dome)
+const landingPad = new THREE.Mesh(
+    new THREE.CylinderGeometry(40, 40, 4, 32),
+    stdMat(0x2a2a2a, { metalness: 0.8, roughness: 0.4 })
+);
+landingPad.position.set(-60, 248, 0); // Shifted to the side
+phobosGroup.add(landingPad);
+
+const padRing = new THREE.Mesh(new THREE.RingGeometry(25, 35, 32), glowMat(0x00ffff, 0.8));
+padRing.rotation.x = -Math.PI / 2;
+padRing.position.set(-60, 250.1, 0);
+phobosGroup.add(padRing);
+
+walkables.push({ type: 'disc', x: PHOBOS_X - 60, z: PHOBOS_Z, r: 40, y: PHOBOS_Y + 250 });
+
+// 3. The Habitat Dome (inside)
+const domePos = new THREE.Vector3(60, 250, 0);
+const domeGeo = new THREE.SphereGeometry(50, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2);
+const domeMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, transparent: true, opacity: 0.2, side: THREE.DoubleSide });
+const dome = new THREE.Mesh(domeGeo, domeMat);
+dome.position.copy(domePos);
+phobosGroup.add(dome);
+
+// Dome floor
+const domeFloor = new THREE.Mesh(new THREE.CylinderGeometry(50, 50, 2, 32), stdMat(0x151515));
+domeFloor.position.set(60, 249, 0);
+phobosGroup.add(domeFloor);
+walkables.push({ type: 'disc', x: PHOBOS_X + 60, z: PHOBOS_Z, r: 50, y: PHOBOS_Y + 250 });
+
+// Dome Oxygen Zone
+ZONES.push({ type: 'shelter', y: PHOBOS_Y + 250, inside: (x, z) => Math.hypot(x - (PHOBOS_X + 60), z - PHOBOS_Z) < 50 });
+
+// 4. The Crystal Objective (inside the dome)
 const phobosCrystal = mesh(
-    new THREE.OctahedronGeometry(20), 
+    new THREE.OctahedronGeometry(10), 
     stdMat(0x00ffff, { emissive: 0x00ffff, emissiveIntensity: 2 }), 
-    0, 260, 0, phobosGroup
+    60, 265, 0, phobosGroup
 );
 ANIMS.push((dt, t) => { 
     phobosCrystal.rotation.y += dt * 1.5; 
-    phobosCrystal.position.y = 260 + Math.sin(t * 2) * 5; 
+    phobosCrystal.position.y = 265 + Math.sin(t * 2) * 5; 
+    padRing.rotation.z += dt * 0.5;
 });
 
-outpost('phobos', 'Phobos Surface', 'Collect Ice Sample', 3, 2500, 1800, -3500, 30);
+// Point light inside the dome
+const domeLight = new THREE.PointLight(0x66ffff, 3, 150);
+domeLight.position.set(60, 270, 0);
+phobosGroup.add(domeLight);
+
+// Set the objective
+outpost('phobos', 'Phobos Habitat', 'Collect Ice Sample', 3, PHOBOS_X + 60, PHOBOS_Y + 250, PHOBOS_Z, 40);
+// Make the whole moon a solid object so you can't fly through it
+colliders.push({ 
+    ax: PHOBOS_X, az: PHOBOS_Z, bx: PHOBOS_X, bz: PHOBOS_Z, // Center of the moon
+    r: 240, // Radius of the invisible wall (slightly smaller than the moon itself)
+    y0: PHOBOS_Y - 240, // Bottom
+    y1: PHOBOS_Y + 240, // Top
+    door: null, 
+    footOnly: false 
+});
 // ---------------------------------------------------------------------
 // 15. MODELS : astronaut + hover   (instances are created in Part 2)
 // ---------------------------------------------------------------------
@@ -1361,7 +1438,23 @@ function updatePlayer(dt) {
     const dx = nx - hv.pos.x, dz = nz - hv.pos.z, d = Math.hypot(dx, dz);
     if (d < 9 && d > 0.01) { nx = hv.pos.x + dx / d * 9; nz = hv.pos.z + dz / d * 9; }
   }
-  if (p.pos.y < 300) { const rr = Math.hypot(nx, nz); if (rr > 470) { nx *= 470 / rr; nz *= 470 / rr; } }
+    // --- FIXED BOUNDARY & SAFETY NET ---
+  // 1. Increase boundary to 8000 so you can walk under Phobos
+  if (p.pos.y < 300) { 
+      const rr = Math.hypot(nx, nz); 
+      if (rr > 8000) { 
+          nx *= 8000 / rr; 
+          nz *= 8000 / rr; 
+      } 
+  }
+  
+  // 2. Safety Net: If you fall into the void, teleport back to base
+  if (p.pos.y < -100) {
+      nx = 0; nz = 20; p.pos.y = 100; p.vy = 0;
+      toast("Emergency teleport to base activated!");
+      SND.play('door');
+  }
+
   const moved = Math.hypot(nx - p.pos.x, nz - p.pos.z); p.pos.x = nx; p.pos.z = nz;
 
   // vertical (Mars gravity, stairs, platforms)
@@ -1489,7 +1582,7 @@ function updateHover(dt) {
   let nx = hv.pos.x + hv.vel.x * dt, nz = hv.pos.z + hv.vel.z * dt, ny = hv.pos.y + hv.vel.y * dt;
   const r = resolveColliders(nx, nz, 7, ny - 1, ny + 6, true);
   if (r.hit > 0.02) { nx = r.x; nz = r.z; const dmg = Math.max(0, spd0 - 28) * 0.3; hv.vel.x *= 0.35; hv.vel.z *= 0.35; if (dmg > 0.5) damageHover(dmg); }
-  const lim = ny > 300 ? 1300 : 640; nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim); ny = Math.min(ny, 1800);
+  const lim = ny > 300 ? 8000 : 640; nx = clamp(nx, -lim, lim); nz = clamp(nz, -lim, lim); ny = Math.min(ny, 2500);
   const nfl = floorAt(nx, nz, ny, 3);
   if (ny < nfl + rest) {
     if (-hv.vel.y > 55) damageHover((-hv.vel.y - 55) * 0.9);
