@@ -451,10 +451,10 @@ kbd {
 /* Joystick */
 #joystick-zone {
   position: absolute;
-  bottom: 30px;
+  bottom: 40px; /* Moved up slightly */
   left: 30px;
-  width: 140px;
-  height: 140px;
+  width: 130px; /* Made it slightly smaller */
+  height: 130px;
   pointer-events: auto;
   touch-action: none;
 }
@@ -683,22 +683,33 @@ canvas.pseudo-fullscreen {
 #action-buttons.in-hover .walk-only { display: none !important; }
 #action-buttons.in-hover .hover-only { display: flex !important; }
 
-/* Adjust positioning for the extra buttons in hover mode */
+/* 2. Position the container exactly above the bottom-right HUD */
 #action-buttons.in-hover {
   display: flex;
-  flex-direction: row; /* Changed to row! */
-  gap: 15px;
-  bottom: 20px;
-  /* Move it to the left so it doesn't cover the bottom-right HUD */
-  right: 280px; 
-  align-items: flex-end;
+  flex-direction: row; 
+  gap: 12px;
+  bottom: 140px; /* <--- This pushes it above the Fuel/Hull box */
+  right: 20px;
+  width: auto;
+  height: auto;
+  pointer-events: none; /* Let clicks pass through the empty space */
 }
 
-/* Optional: Make the hover buttons a bit smaller so they fit in a row */
+/* 3. Reset the button positions and sizes */
 #action-buttons.in-hover .mobile-btn {
+  position: relative; 
+  top: auto; right: auto; bottom: auto; left: auto; /* Removes old absolute positioning */
   width: 55px; 
   height: 55px;
   font-size: 0.7rem;
+  pointer-events: auto;
+}
+
+/* Optional: Make the E button stand out more in hover mode */
+#action-buttons.in-hover #btn-interact {
+  border-color: #7ff6ff;
+  color: #7ff6ff;
+  box-shadow: 0 0 10px rgba(127, 246, 255, 0.5);
 }
 
 /* =====================  HINT BUTTON  ===================== */

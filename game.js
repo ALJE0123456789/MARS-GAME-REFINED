@@ -1574,12 +1574,14 @@ function destroyHover() {
 function enterHover() {
   hv.occ = true; player.inHover = true; player.av.group.visible = false; cam.yaw = hv.heading + Math.PI; cam.idle = 5;
   SND.play('enter'); toast('SPACE climb  ·  C descend  ·  SHIFT boost  ·  E exit', 3200);
+  document.getElementById('action-buttons').classList.add('in-hover');
 }
 function exitHover() {
   if (hv.alt > 14 && hv.fuel > 0) { toast('Land the hover before exiting'); SND.play('deny'); return; }
   const rx = -Math.cos(hv.heading), rz = Math.sin(hv.heading), x = hv.pos.x + rx * 11, z = hv.pos.z + rz * 11;
   hv.occ = false; player.inHover = false; player.av.group.visible = true; hv.vel.set(0, 0, 0);
   player.pos.set(x, floorAt(x, z, hv.pos.y, 4), z); player.grounded = true; player.vy = 0; player.vx = player.vz = 0; SND.play('enter');
+  document.getElementById('action-buttons').classList.remove('in-hover');
 }
 
 function updateHover(dt) {
