@@ -1205,7 +1205,12 @@ function toggleHint() {
         SND.play('click'); // Play a satisfying click sound
     }
 }
-document.getElementById('hint-btn').addEventListener('click', toggleHint);
+const hintBtn = document.getElementById('hint-btn');
+hintBtn.addEventListener('click', toggleHint);
+hintBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault(); // Stop double-firing on mobile
+    toggleHint();
+}, { passive: false });
 /* =====================================================================
    END OF PART 1.
    Part 2 expects these globals from Part 1:
@@ -2207,7 +2212,35 @@ document.getElementById('start-btn').addEventListener('click', () => {
   bindBtn('btn-down', 'down');         // Down is mapped to 'C' key
   bindBtn('btn-boost', 'shift');       // Boost is mapped to Shift
 })();
+// Mobile Button Bindings
+const bindMobileBtn = (id, keyName) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    
+    // Set key to true when pressed
+    btn.addEventListener('touchstart', (e) => { 
+        e.preventDefault(); 
+        keys[keyName] = true; 
+        if (keyName === 'e') pressed.e = true; // For single-press interactions
+    }, { passive: false });
+    
+    // Set key to false when released
+    btn.addEventListener('touchend', (e) => { 
+        e.preventDefault(); 
+        keys[keyName] = false; 
+    }, { passive: false });
+    
+    btn.addEventListener('touchcancel', (e) => { 
+        e.preventDefault(); 
+        keys[keyName] = false; 
+    }, { passive: false });
+};
 
+// Bind the buttons from your HTML
+bindMobileBtn('btn-interact', 'e'); // The E button
+bindMobileBtn('btn-shift', 'shift'); // Sprint/Boost
+bindMobileBtn('btn-space', 'space'); // Jump/Up
+bindMobileBtn('btn-down', 'down'); // Down (Descend)
 // =====================================================================
 // DYNAMIC MOBILE CONTROLS (SWAP ON HOVER)
 // =====================================================================

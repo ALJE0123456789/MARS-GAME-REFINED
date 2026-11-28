@@ -686,20 +686,20 @@ canvas.pseudo-fullscreen {
 /* Adjust positioning for the extra buttons in hover mode */
 #action-buttons.in-hover {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-direction: row; /* Changed to row! */
+  gap: 15px;
   bottom: 20px;
-  right: 20px;
+  /* Move it to the left so it doesn't cover the bottom-right HUD */
+  right: 280px; 
+  align-items: flex-end;
 }
 
+/* Optional: Make the hover buttons a bit smaller so they fit in a row */
 #action-buttons.in-hover .mobile-btn {
-  position: relative; /* Override the diamond layout */
-  top: auto; right: auto; bottom: auto; left: auto;
-  width: 60px; 
-  height: 60px;
-  font-size: 0.75rem;
+  width: 55px; 
+  height: 55px;
+  font-size: 0.7rem;
 }
-
 
 /* =====================  HINT BUTTON  ===================== */
 #hint-btn {
