@@ -763,3 +763,15 @@ canvas.pseudo-fullscreen {
   background: rgba(0, 50, 80, 0.9);
   transform: scale(1.05);
 }
+
+/* Force the objective panel and hint button above the mobile look-zone */
+.top-right {
+  z-index: 9999 !important; 
+}
+
+#hint-btn {
+  pointer-events: auto !important;
+  position: relative;
+  z-index: 10000 !important;
+  touch-action: manipulation; /* Stops mobile double-tap zoom */
+}

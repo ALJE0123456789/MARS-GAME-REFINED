@@ -1206,11 +1206,13 @@ function toggleHint() {
     }
 }
 const hintBtn = document.getElementById('hint-btn');
-hintBtn.addEventListener('click', toggleHint);
-hintBtn.addEventListener('touchstart', (e) => {
-    e.preventDefault(); // Stop double-firing on mobile
+
+// Use pointerdown for both PC and Mobile
+hintBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); // Stop the look-zone from moving the camera
+    e.stopPropagation(); // Stop the event from bubbling up
     toggleHint();
-}, { passive: false });
+});
 /* =====================================================================
    END OF PART 1.
    Part 2 expects these globals from Part 1:
