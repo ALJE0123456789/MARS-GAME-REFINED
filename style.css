@@ -182,7 +182,7 @@ kbd {
   position: fixed;
   inset: 0;
   pointer-events: none; /* CRUCIAL: lets clicks pass through to the game */
-  z-index: 200;         /* Stays behind menus and mobile controls */
+  z-index: 350;         /* Stays behind menus and mobile controls */
   font-family: 'Share Tech Mono', monospace;
 }
 
