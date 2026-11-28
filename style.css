@@ -181,8 +181,8 @@ kbd {
 #hud {
   position: fixed;
   inset: 0;
-  pointer-events: none;
-  z-index: 200;
+  pointer-events: none; /* CRUCIAL: lets clicks pass through to the game */
+  z-index: 200;         /* Stays behind menus and mobile controls */
   font-family: 'Share Tech Mono', monospace;
 }
 
@@ -223,10 +223,6 @@ kbd {
   border: 1px solid rgba(127, 246, 255, 0.22);
   border-radius: 4px;
   backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  font-size: .8rem;
-  letter-spacing: .1em;
-  color: #fff;
 }
 .top-left     { top: 20px; left: 20px; min-width: 240px; }
 .top-right    { top: 20px; right: 20px; min-width: 260px; max-width: 340px; text-align: right; }
@@ -373,6 +369,10 @@ kbd {
   pointer-events: none;
   text-shadow: 0 0 8px rgba(255,210,74,.5);
   animation: hintPulse 1.4s ease-in-out infinite;
+  position: relative;
+  z-index: 300 !important;
+  pointer-events: auto !important;
+  touch-action: manipulation;
 }
 @keyframes hintPulse {
   0%, 100% { box-shadow: 0 0 0 rgba(255,210,74,0); }

@@ -1204,15 +1204,13 @@ function toggleHint() {
         document.getElementById('hint-btn').classList.toggle('active', questArrow.visible);
         SND.play('click'); // Play a satisfying click sound
     }
-}
+  }
 const hintBtn = document.getElementById('hint-btn');
-
-// Use pointerdown for both PC and Mobile
-hintBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); // Stop the look-zone from moving the camera
-    e.stopPropagation(); // Stop the event from bubbling up
-    toggleHint();
-});
+if (hintBtn) {
+    hintBtn.addEventListener('pointerdown', (e) => {
+        toggleHint();
+    });
+}
 /* =====================================================================
    END OF PART 1.
    Part 2 expects these globals from Part 1:
@@ -1911,7 +1909,9 @@ function drawMinimap() {
 let _quest = '';
 function updateHUD(dt, prompt) {
   const p = player, inH = p.inHover;
-  bar('o2-bar', p.o2); txt('o2-val', Math.floor(p.o2) + '%'); bar('pwr-bar', p.power); txt('pwr-val', Math.floor(p.power) + '%');
+  bar('o2-bar', p.o2); txt('o2-value', Math.floor(p.o2) + '%'); 
+  bar('power-bar', p.power); txt('power-value', Math.floor(p.power) + '%');
+
   cls('hud', 'lowo2', p.o2 < 20); cls('hud', 'lowpwr', p.power < 20); cls('hud', 'storm', G.storm > 0.3); cls('hud', 'space', G.space > 0.5);
   if (p.o2cd > 0) { show('o2-cooldown', true); txt('o2-cooldown', `RECHARGING: ${Math.ceil(p.o2cd)}s`); } else show('o2-cooldown', false);
   show('hover-panel', inH, 'block');
