@@ -580,8 +580,6 @@ kbd {
 /* Push the objective panel down to make room for the button */
 .top-right {
   top: 75px !important;
-  z-index: 400 !important;         /* <--- ADD THIS */
-  pointer-events: auto !important; /* <--- ADD THIS */
 }
 
 /* Adjustments for mobile screens */
@@ -776,4 +774,44 @@ canvas.pseudo-fullscreen {
   position: relative;
   z-index: 10000 !important;
   touch-action: manipulation; /* Stops mobile double-tap zoom */
+}
+
+
+/* =====================  STANDALONE HINT BUTTON  ===================== */
+#hint-btn {
+  position: absolute;
+  bottom: 180px; /* Sits right above the joystick on mobile */
+  left: 30px;
+  width: 45px;
+  height: 45px;
+  background: #ffd24a;
+  color: #0a0508;
+  border: 2px solid #ffb300;
+  border-radius: 50%;
+  font-size: 22px;
+  font-weight: 900;
+  font-family: 'Orbitron', sans-serif;
+  cursor: pointer;
+  box-shadow: 0 0 15px rgba(255, 210, 74, 0.6);
+  pointer-events: auto !important;
+  z-index: 500 !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+#hint-btn:hover, #hint-btn:active {
+  background: #fff;
+  transform: scale(1.1);
+}
+
+/* On PC, place it next to the O2/Power panel */
+@media (pointer: fine) {
+  #hint-btn {
+    bottom: 20px;
+    left: 320px; /* Sits right next to the 280px wide O2 panel */
+  }
 }
