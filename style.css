@@ -366,13 +366,9 @@ kbd {
   border-radius: 4px;
   white-space: nowrap;
   display: none;
-  pointer-events: none;
+  pointer-events: none; /* <--- Keep this as none! */
   text-shadow: 0 0 8px rgba(255,210,74,.5);
   animation: hintPulse 1.4s ease-in-out infinite;
-  position: relative;
-  z-index: 300 !important;
-  pointer-events: auto !important;
-  touch-action: manipulation;
 }
 @keyframes hintPulse {
   0%, 100% { box-shadow: 0 0 0 rgba(255,210,74,0); }
@@ -584,6 +580,8 @@ kbd {
 /* Push the objective panel down to make room for the button */
 .top-right {
   top: 75px !important;
+  z-index: 400 !important;         /* <--- ADD THIS */
+  pointer-events: auto !important; /* <--- ADD THIS */
 }
 
 /* Adjustments for mobile screens */
@@ -595,10 +593,9 @@ kbd {
     height: 38px;
   }
   .top-right {
-    top: 65px !important;
+    top: 65px !important; /* Keeps it below the fullscreen button on mobile */
   }
 }
-
 /* =====================  PSEUDO-FULLSCREEN (iOS Fallback) ===================== */
 body.pseudo-fullscreen {
   overflow: hidden;
@@ -718,8 +715,8 @@ canvas.pseudo-fullscreen {
   color: #0a0508;
   border: none;
   border-radius: 50%;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   font-size: 14px;
   font-weight: 900;
   font-family: 'Orbitron', sans-serif;
@@ -727,10 +724,13 @@ canvas.pseudo-fullscreen {
   margin-left: 8px;
   box-shadow: 0 0 10px rgba(255, 210, 74, 0.8);
   transition: all 0.2s ease;
-  pointer-events: auto; /* CRUCIAL: Allows clicking inside the HUD */
-  vertical-align: middle;
+  
+  pointer-events: auto !important; 
+  position: relative;
+  z-index: 401 !important; 
+  touch-action: manipulation; 
+  -webkit-tap-highlight-color: transparent;
 }
-
 #hint-btn:hover {
   background: #fff;
   transform: scale(1.1);
@@ -764,9 +764,11 @@ canvas.pseudo-fullscreen {
   transform: scale(1.05);
 }
 
-/* Force the objective panel and hint button above the mobile look-zone */
+/* Force the objective panel above the camera look-zone AND catch touches */
 .top-right {
-  z-index: 9999 !important; 
+  top: 75px !important;
+  z-index: 500 !important;       /* Higher than the look-zone */
+  pointer-events: auto !important; /* <--- THIS STOPS THE CAMERA FROM MOVING */
 }
 
 #hint-btn {
