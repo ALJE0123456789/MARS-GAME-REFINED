@@ -1455,7 +1455,7 @@ const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 function playerWorldPos() {
   if (player.hoverRole === 'passenger' && window.Net && Net.remoteHovers[player.currentHoverId]) {
-    return Net.remoteHovers[player.currentHoverId].obj.position;
+    return Net.remoteHovers[player.currentHoverId].obj.group.position;
   }
   if (player.hoverRole === 'driver') return hv.pos;
   return player.pos;
@@ -1609,10 +1609,10 @@ function exitHover() {
 
 function exitPassengerSeat(forced) {
   const remote = window.Net && Net.remoteHovers[player.currentHoverId];
-  const px = remote ? remote.obj.position.x : player.pos.x;
-  const pz = remote ? remote.obj.position.z : player.pos.z;
-  const py = remote ? remote.obj.position.y : player.pos.y;
-  const heading = remote ? remote.obj.rotation.y : 0;
+  const px = remote ? remote.obj.group.position.x : player.pos.x;
+  const pz = remote ? remote.obj.group.position.z : player.pos.z;
+  const py = remote ? remote.obj.group.position.y : player.pos.y;
+  const heading = remote ? remote.obj.group.rotation.y : 0;
   const rx = -Math.cos(heading) * 11, rz = Math.sin(heading) * 11;
 
   player.hoverRole = null; player.currentHoverId = null;
@@ -1752,8 +1752,8 @@ function updateInteract(dt) {
     let targetHover = null, targetOwner = null;
     for (const ownerId in Net.remoteHovers) {
       const r = Net.remoteHovers[ownerId];
-      const d = Math.hypot(x - r.obj.position.x, z - r.obj.position.z);
-      if (d < 14 && Math.abs(y - r.obj.position.y) < 10) { targetHover = r; targetOwner = ownerId; break; }
+      const d = Math.hypot(x - r.obj.group.position.x, z - r.obj.group.position.z);
+      if (d < 14 && Math.abs(y - r.obj.group.position.y) < 10) { targetHover = r; targetOwner = ownerId; break; }
     }
     if (targetHover) {
       if (targetHover.passengerId) {
@@ -1903,11 +1903,11 @@ function updateCamera(dt) {
   const inH = player.inHover;
   if (inH) {
     let focusX, focusY, focusZ, spd = 0, heading = 0;
-    if (player.hoverRole === 'passenger' && window.Net && Net.remoteHovers[player.currentHoverId]) {
+        if (player.hoverRole === 'passenger' && window.Net && Net.remoteHovers[player.currentHoverId]) {
       const r = Net.remoteHovers[player.currentHoverId];
-      focusX = r.obj.position.x; focusY = r.obj.position.y; focusZ = r.obj.position.z;
-      heading = r.obj.rotation.y;
-    } else {
+      focusX = r.obj.group.position.x; focusY = r.obj.group.position.y; focusZ = r.obj.group.position.z;
+      heading = r.obj.group.rotation.y;
+    }else {
       focusX = hv.pos.x; focusY = hv.pos.y; focusZ = hv.pos.z;
       spd = hv.spd; heading = hv.heading;
     }
