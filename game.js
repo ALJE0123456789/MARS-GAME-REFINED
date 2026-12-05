@@ -1422,9 +1422,17 @@ function updateTaskUI() {
   txt('task-progress-hint', `REQUIRES: ${roleName}`);
 }
 function completeTask() {
-  stats.tasks = taskIdx + 1; taskIdx++; if (window.Net) Net.addPower(10);
-else player.power = Math.min(100, player.power + 10); player.o2 = Math.min(100, player.o2 + 4);
+  stats.tasks = taskIdx + 1; taskIdx++; player.power = Math.min(100, player.power + 10); player.o2 = Math.min(100, player.o2 + 4);
   SND.play('done'); flash('heal'); toast(`TASK COMPLETE  ·  ${taskIdx}/${TASK_COUNT}`, 1800); updateTaskUI();
+  
+  // WIN CONDITION
+  if (taskIdx >= TASK_COUNT) {
+      winGame();
+      if (window.Net) {
+          if (Net.isHost) Net.notifyGameOver('__win__');
+          else Net._send({ type: 'gameOver', reason: '__win__' }); // Host will relay this
+      }
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -1832,8 +1840,62 @@ function updateSurvival(dt) {
   if (p.o2cd > 0) p.o2cd = Math.max(0, p.o2cd - dt);
   G.alarmT = (G.alarmT || 0) - dt;
   if (G.alarmT <= 0) { if (p.o2 < 20) { SND.play('alarm'); G.alarmT = 0.5; } else if (p.power < 20) { SND.play('lowpwr'); G.alarmT = 1.6; } }
-  if (p.power <= 0) gameOver('Base power lost. Life support offline.');
-  else if (p.o2 <= 0) gameOver('Oxygen depleted.');
+  if (p.power <= 0) triggerDeath('Base power lost. Life support offline.');
+  else if (p.o2 <= 0) triggerDeath('Oxygen depleted.');
+}
+
+function triggerDeath(reason) {
+  if (player.isDead) return;
+  if (player.inHover && player.hoverRole === 'driver') exitHover();
+  
+  player.isDead = true;
+  player.av.group.visible = false;
+  document.getElementById('respawn-ui').style.display = 'flex';
+  localRespawnTimer = 3.0;
+  
+  if (window.Net) Net._send({ type: 'sync', from: Net.myId, ...Net._myState() });
+  checkTeamDeath();
+  SND.play('boom');
+}
+
+function respawnPlayer() {
+  player.isDead = false;
+  player.o2 = 100;
+  player.power = Math.max(50, player.power); // give back some power
+  player.pos.set(0, floorAt(0, 84, 100), 84); // spawn at Habitat
+  player.av.group.visible = true;
+  player.grounded = true;
+  player.vy = 0; player.vx = 0; player.vz = 0;
+  
+  document.getElementById('respawn-ui').style.display = 'none';
+  
+  if (window.Net) Net._send({ type: 'sync', from: Net.myId, ...Net._myState() });
+  toast('Resuscitated. Back to work, Commander.', 2500);
+}
+
+function checkTeamDeath() {
+  if (!player.isDead) return;
+  
+  // If solo or disconnected, instant game over
+  if (!window.Net || !Net.connected || Object.keys(Net.remotes).length === 0) {
+      gameOver("You died alone on Mars.");
+      return;
+  }
+  
+  // If in multiplayer, check if anyone else is alive
+  let anyoneAlive = false;
+  for (const id in Net.remotes) {
+      if (!Net.remotes[id].dead) {
+          anyoneAlive = true;
+          break;
+      }
+  }
+  
+  // If everyone is dead, game over for the whole team
+  if (!anyoneAlive) {
+      gameOver("All operators lost. Outpost failed.");
+      if (window.Net) Net.notifyGameOver("All operators lost.");
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -2071,7 +2133,18 @@ function worldVisuals(dt, focus) {
 }
 function simulate(dt) {
   G.time += dt; G.spawnCd = Math.max(0, G.spawnCd - dt);
+  
+  if (player.isDead) {
+      // Tick respawn timer
+      localRespawnTimer -= dt;
+      const txt = document.getElementById('respawn-count');
+      if (txt) txt.innerText = Math.ceil(localRespawnTimer);
+      if (localRespawnTimer <= 0) respawnPlayer();
+      return; // Skip player updates while dead
+  }
+  
   updateEvents(dt);
+  
   if (!player.inHover) updatePlayer(dt);
   updateHover(dt);
   if (G.state !== 'playing') return;                          // destroyed / game over inside updates
@@ -2151,6 +2224,23 @@ if (questArrow.visible && tasks.length > 0 && taskIdx < tasks.length) {
   renderer.render(scene, camera);
 }
 switchRole(1);
+
+
+
+// =========================================================
+// RESPAWN UI INJECTION
+// =========================================================
+const respawnUI = document.createElement('div');
+respawnUI.id = 'respawn-ui';
+respawnUI.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(20,5,5,0.85); z-index:9000; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; text-align:center; backdrop-filter: blur(5px);';
+respawnUI.innerHTML = `
+  <h2 style="color:#e74c3c; font-size:4rem; letter-spacing:0.2em; text-shadow:0 0 30px #ff0000; font-family:'Orbitron', sans-serif; margin:0;">SUIT FAILURE</h2>
+  <p style="color:#fff; font-size:1.2rem; margin-top:1rem; font-family:'Share Tech Mono', monospace; letter-spacing:0.1em;">RESUSCITATING IN <span id="respawn-count" style="color:#ffd24a; font-weight:bold; font-size:1.5rem;">3</span>...</p>
+`;
+document.body.appendChild(respawnUI);
+
+let localRespawnTimer = 0;
+
 animate();
 
 // =====================================================================

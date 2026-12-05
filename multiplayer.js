@@ -97,6 +97,13 @@ const Net = {
                 case 'powerAdd': if (this.isHost) player.power = Math.min(100, player.power + (data.amount || 0)); break;
                 case 'start': if (!this.isHost && typeof startGame === 'function' && G.state === 'menu') startGame(); break;
                 case 'gameOver':
+                    // If a client sends a win, the host must relay it and also win.
+                    if (this.isHost && from !== this.myId) {
+                        this._broadcast({ type: 'gameOver', reason: data.reason });
+                        if (data.reason === '__win__' && typeof winGame === 'function') winGame();
+                        else if (typeof gameOver === 'function') gameOver(data.reason || 'Mission failed.');
+                    }
+                    // If client receives game over, show it.
                     if (!this.isHost) {
                         if (data.reason === '__win__' && typeof winGame === 'function') winGame();
                         else if (typeof gameOver === 'function') gameOver(data.reason || 'Mission failed.');
@@ -339,7 +346,7 @@ const Net = {
         if (typeof player === 'undefined') return null;
         return {
             x: player.pos.x, y: player.pos.y, z: player.pos.z,
-            ry: player.face, role: player.role, dead: false,
+            ry: player.face, role: player.role, dead: !!player.isDead,
             inHover: !!player.inHover,
             hoverRole: player.hoverRole || null,
         };
