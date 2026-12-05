@@ -1337,6 +1337,11 @@ scene.add(player.av.group); setRoleColor(player.av, ROLES[1].color);
 const hv = { obj: buildHover(), alive: false, occ: false, spawn: null, pos: V3(0, 0, 0), vel: V3(0, 0, 0), heading: Math.PI,
              pitch: 0, roll: 0, fuel: 100, hull: 100, alt: 0, warnedFuel: false, spd: 0 };
 hv.obj.group.rotation.order = 'YXZ'; hv.obj.group.visible = false; hv.obj.glow.visible = false; scene.add(hv.obj.group);
+hv.passengerId = null;
+hv.spawnId = 0;
+player.hoverRole = null;      // 'driver' | 'passenger' | null
+player.currentHoverId = null; // owner peerId of the hover I'm in
+
 G.spawnCd = 0; G.event = null; G.nextEvent = 45; G.eventEnd = 0;
 
 function openHoverMenu(bay) {
@@ -1417,7 +1422,8 @@ function updateTaskUI() {
   txt('task-progress-hint', `REQUIRES: ${roleName}`);
 }
 function completeTask() {
-  stats.tasks = taskIdx + 1; taskIdx++; player.power = Math.min(100, player.power + 10); player.o2 = Math.min(100, player.o2 + 4);
+  stats.tasks = taskIdx + 1; taskIdx++; if (window.Net) Net.addPower(10);
+else player.power = Math.min(100, player.power + 10); player.o2 = Math.min(100, player.o2 + 4);
   SND.play('done'); flash('heal'); toast(`TASK COMPLETE  ·  ${taskIdx}/${TASK_COUNT}`, 1800); updateTaskUI();
 }
 
@@ -1446,6 +1452,14 @@ function resolveColliders(x, z, r, y0, y1, isHover) {
   RES.x = x; RES.z = z; RES.hit = hit; return RES;
 }
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+function playerWorldPos() {
+  if (player.hoverRole === 'passenger' && window.Net && Net.remoteHovers[player.currentHoverId]) {
+    return Net.remoteHovers[player.currentHoverId].obj.position;
+  }
+  if (player.hoverRole === 'driver') return hv.pos;
+  return player.pos;
+}
 
 // ---------------------------------------------------------------------
 // 22. PLAYER  (on foot)
@@ -1514,6 +1528,13 @@ function updatePlayer(dt) {
 // 23. HOVER  (deploy, fly, fuel, hull, crash)
 // ---------------------------------------------------------------------
 function deployHover(bay, instant, type = 'SS-001') {
+  // Kick any current passenger — they can't ride the recalled hover
+  if (hv.passengerId && window.Net && Net.connected) {
+      Net.send({ type: 'hoverKicked', to: hv.passengerId, hoverOwnerId: Net.myId });
+  }
+  hv.passengerId = null;
+  hv.spawnId = (hv.spawnId || 0) + 1;
+
   if (G.spawnCd > 0 && !instant) { 
       toast(`Hover fabricator recharging: ${Math.ceil(G.spawnCd)}s`); 
       SND.play('deny'); 
@@ -1573,6 +1594,7 @@ function destroyHover() {
 }
 function enterHover() {
   hv.occ = true; player.inHover = true; player.av.group.visible = false; cam.yaw = hv.heading + Math.PI; cam.idle = 5;
+  player.hoverRole = 'driver'; player.currentHoverId = (window.Net && Net.myId) || 'local';
   SND.play('enter'); toast('SPACE climb  ·  C descend  ·  SHIFT boost  ·  E exit', 3200);
   document.getElementById('action-buttons').classList.add('in-hover');
 }
@@ -1580,8 +1602,28 @@ function exitHover() {
   if (hv.alt > 14 && hv.fuel > 0) { toast('Land the hover before exiting'); SND.play('deny'); return; }
   const rx = -Math.cos(hv.heading), rz = Math.sin(hv.heading), x = hv.pos.x + rx * 11, z = hv.pos.z + rz * 11;
   hv.occ = false; player.inHover = false; player.av.group.visible = true; hv.vel.set(0, 0, 0);
+  player.hoverRole = null; player.currentHoverId = null;
   player.pos.set(x, floorAt(x, z, hv.pos.y, 4), z); player.grounded = true; player.vy = 0; player.vx = player.vz = 0; SND.play('enter');
   document.getElementById('action-buttons').classList.remove('in-hover');
+}
+
+function exitPassengerSeat(forced) {
+  const remote = window.Net && Net.remoteHovers[player.currentHoverId];
+  const px = remote ? remote.obj.position.x : player.pos.x;
+  const pz = remote ? remote.obj.position.z : player.pos.z;
+  const py = remote ? remote.obj.position.y : player.pos.y;
+  const heading = remote ? remote.obj.rotation.y : 0;
+  const rx = -Math.cos(heading) * 11, rz = Math.sin(heading) * 11;
+
+  player.hoverRole = null; player.currentHoverId = null;
+  player.inHover = false; player.av.group.visible = true;
+  player.pos.set(px + rx, floorAt(px + rx, pz + rz, py, 4), pz + rz);
+  player.grounded = true; player.vy = 0; player.vx = player.vz = 0;
+
+  if (!forced && window.Net && Net.connected) {
+    Net.send({ type: 'hoverLeave', hoverOwnerId: remote ? remote.ownerId : '' });
+  }
+  SND.play('enter');
 }
 
 function updateHover(dt) {
@@ -1678,8 +1720,13 @@ function updateHover(dt) {
 function updateInteract(dt) {
   const p = player; let prompt = '', working = false;
   if (p.inHover) {
-    if (hv.alt < 14 || hv.fuel <= 0) prompt = 'Press E to exit hover';
-    if (pressed.e) exitHover();
+    if (p.hoverRole === 'passenger') {
+      prompt = 'Press E to exit passenger seat';
+      if (pressed.e) exitPassengerSeat(false);
+    } else {
+      if (hv.alt < 14 || hv.fuel <= 0) prompt = 'Press E to exit hover';
+      if (pressed.e) exitHover();
+    }
     p.taskProg = Math.max(0, p.taskProg - dt * 50); return prompt;
   }
   const x = p.pos.x, y = p.pos.y, z = p.pos.z;
@@ -1699,7 +1746,29 @@ function updateInteract(dt) {
   }
    else if (hv.alive && !hv.spawn && Math.hypot(x - hv.pos.x, z - hv.pos.z) < 14 && Math.abs(y - hv.pos.y) < 10) {
     prompt = 'Press E to board hover'; if (pressed.e) enterHover();
-  } else if (Math.hypot(x - O2_TOWER.x, z - O2_TOWER.z) < O2_TOWER.radius && Math.abs(y - O2_TOWER.y) < 12) {
+  }
+  else if (window.Net && Net.connected) {
+    // Near another player's hover? Offer passenger boarding.
+    let targetHover = null, targetOwner = null;
+    for (const ownerId in Net.remoteHovers) {
+      const r = Net.remoteHovers[ownerId];
+      const d = Math.hypot(x - r.obj.position.x, z - r.obj.position.z);
+      if (d < 14 && Math.abs(y - r.obj.position.y) < 10) { targetHover = r; targetOwner = ownerId; break; }
+    }
+    if (targetHover) {
+      if (targetHover.passengerId) {
+        prompt = 'Hover is full';
+      } else if (player.hoverRole === 'driver') {
+        prompt = 'Exit your own hover first';
+      } else {
+        prompt = 'Press E to board as passenger';
+        if (pressed.e) {
+          Net.send({ type: 'hoverBoardRequest', hoverOwnerId: targetOwner });
+        }
+      }
+    }
+  }
+  else if (Math.hypot(x - O2_TOWER.x, z - O2_TOWER.z) < O2_TOWER.radius && Math.abs(y - O2_TOWER.y) < 12) {
     if (p.role !== 3) prompt = 'O2 Tower requires MEDIC (press 3)';
     else if (p.o2cd > 0) prompt = `O2 tower cooling down (${Math.ceil(p.o2cd)}s)`;
     else if (p.o2 >= 100) prompt = 'O2 FULL';
@@ -1720,7 +1789,8 @@ function updateInteract(dt) {
         prompt = `Hold E to ${t.text}`;
         if (keys.e) {
           working = true; p.workT = 0.15; p.taskProg += dt * (100 / t.duration) * (p.role === 1 ? 1.25 : 1);
-          p.power = Math.min(100, p.power + dt * 8);
+          if (window.Net) Net.addPower(dt * 8);
+          else p.power = Math.min(100, p.power + dt * 8);
           if (Math.random() < 0.2) SND.play('work');
           if (Math.random() < 0.6) sparks.emit(x + Math.sin(p.face) * 2, y + 2.8, z + Math.cos(p.face) * 2, rand(-8, 8), rand(2, 10), rand(-8, 8), 0.5, 1.4, 0.1, 0xffd24a, 1, 30);
           
@@ -1749,7 +1819,7 @@ function updateInteract(dt) {
 // 25. SURVIVAL (oxygen / power)
 // ---------------------------------------------------------------------
 function updateSurvival(dt) {
-  const p = player, pos = p.inHover ? hv.pos : p.pos;
+  const p = player, pos = playerWorldPos();
   const zone = G.zone = p.inHover ? 'hover' : zoneAt(pos.x, pos.y, pos.z);
   let rate;
   if (zone === 'hab' || zone === 'station') rate = -2.5;                  // pressurised: slow recharge
@@ -1758,7 +1828,7 @@ function updateSurvival(dt) {
   else rate = G.event === 'Dust Storm' ? 3.2 : 1.0;
   if (rate > 0) { if (p.sprint && zone === null) rate *= 1.5; if (p.role === 3) rate *= 0.7; }
   p.o2 = clamp(p.o2 - rate * dt, 0, 100);
-  p.power -= 0.4 * dt;
+  if (!window.Net || Net.isAuthority()) p.power -= 0.4 * dt;
   if (p.o2cd > 0) p.o2cd = Math.max(0, p.o2cd - dt);
   G.alarmT = (G.alarmT || 0) - dt;
   if (G.alarmT <= 0) { if (p.o2 < 20) { SND.play('alarm'); G.alarmT = 0.5; } else if (p.power < 20) { SND.play('lowpwr'); G.alarmT = 1.6; } }
@@ -1831,10 +1901,23 @@ function ambientDust(dt, cx, cy, cz) {
 const _ct = V3(0, 0, 0);
 function updateCamera(dt) {
   const inH = player.inHover;
-  if (inH) { _ct.set(hv.pos.x, hv.pos.y + 4, hv.pos.z); cam.idle += dt; if (cam.idle > 1.4 && hv.spd > 6) cam.yaw += angDiff(cam.yaw, hv.heading + Math.PI) * (1 - Math.exp(-1.6 * dt)); }
+  if (inH) {
+    let focusX, focusY, focusZ, spd = 0, heading = 0;
+    if (player.hoverRole === 'passenger' && window.Net && Net.remoteHovers[player.currentHoverId]) {
+      const r = Net.remoteHovers[player.currentHoverId];
+      focusX = r.obj.position.x; focusY = r.obj.position.y; focusZ = r.obj.position.z;
+      heading = r.obj.rotation.y;
+    } else {
+      focusX = hv.pos.x; focusY = hv.pos.y; focusZ = hv.pos.z;
+      spd = hv.spd; heading = hv.heading;
+    }
+    _ct.set(focusX, focusY + 4, focusZ);
+    cam.idle += dt;
+    if (cam.idle > 1.4 && spd > 6) cam.yaw += angDiff(cam.yaw, heading + Math.PI) * (1 - Math.exp(-1.6 * dt));
+  }
   else _ct.set(player.pos.x, player.pos.y + 3.6, player.pos.z);
   const zone = inH ? null : G.zone;
-  cam.dist += ((inH ? 32 + hv.spd * 0.12 : (zone && zone !== 'station' ? 15 : 30)) - cam.dist) * (1 - Math.exp(-3 * dt));
+  cam.dist += ((inH ? 32 + (player.hoverRole === 'driver' ? hv.spd * 0.12 : 0) : (zone && zone !== 'station' ? 15 : 30)) - cam.dist) * (1 - Math.exp(-3 * dt));
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   let cx = _ct.x + cam.dist * Math.sin(cam.yaw) * cp, cy = _ct.y + cam.dist * sp + (inH ? 3 : 2), cz = _ct.z + cam.dist * Math.cos(cam.yaw) * cp;
   // keep the camera in front of walls
@@ -1851,7 +1934,8 @@ function updateCamera(dt) {
   cam.shake *= Math.exp(-3 * dt);
   camera.position.set(cx + rand(-1, 1) * cam.shake * 1.4, cy + rand(-1, 1) * cam.shake * 1.4, cz + rand(-1, 1) * cam.shake * 1.4);
   camera.lookAt(_ct);
-  const tf = 60 + (inH ? clamp(hv.spd / 150, 0, 1) * 16 : player.sprint ? 5 : 0);
+  const speedForFov = (inH && player.hoverRole === 'driver') ? hv.spd : 0;
+  const tf = 60 + (inH ? clamp(speedForFov / 150, 0, 1) * 16 : player.sprint ? 5 : 0);
   cam.fov += (tf - cam.fov) * (1 - Math.exp(-4 * dt));
   if (Math.abs(camera.fov - cam.fov) > 0.05) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
@@ -1901,7 +1985,9 @@ function drawMinimap() {
   const arrow = (x, z, ang, col) => { const p = map(x, z), fx = Math.sin(ang) * cy - Math.cos(ang) * sy, fy = Math.sin(ang) * sy + Math.cos(ang) * cy;
     ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.atan2(fx, -fy)); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5.5, 6); ctx.closePath(); ctx.fill(); ctx.restore(); };
   if (hv.alive) { const p = map(hv.pos.x, hv.pos.z); if (Math.hypot(p[0] - R, p[1] - R) < R - 8) arrow(hv.pos.x, hv.pos.z, hv.heading, '#ff9a3a'); }
-  if (!inH) arrow(player.pos.x, player.pos.z, player.face, '#ffffff'); else { ctx.fillStyle = '#ff9a3a'; ctx.beginPath(); ctx.arc(R, R, 3, 0, 7); ctx.fill(); }
+  const wp = playerWorldPos();
+  if (!inH) arrow(wp.x, wp.z, player.face, '#ffffff');
+  else { ctx.fillStyle = '#ff9a3a'; ctx.beginPath(); ctx.arc(R, R, 3, 0, 7); ctx.fill(); }
   ctx.fillStyle = '#ff6b5a'; ctx.fillText('N', R + sy * (R - 9), R - cy * (R - 9));
   ctx.restore();
 }
@@ -1948,6 +2034,7 @@ function startGame() {
   lockMouse(); clock.getDelta();
   toast('Welcome, Commander. Hover deploying at the Habitat Bay...', 3600);
   setTimeout(() => { if (G.state === 'playing' && !hv.alive) deployHover(SPAWNERS[0]); }, 900);
+  if (window.Net) Net.notifyGameStart();
 }
 function fillStats() {
   txt('stat-tasks', `${taskIdx}/${TASK_COUNT}`); txt('stat-time', fmtTime(G.time - G.startT));
@@ -1957,9 +2044,20 @@ function endGame(title, color, reason) {
   if (G.state === 'over') return; G.state = 'over'; document.exitPointerLock(); SND.setEngine(0, 0); SND.setWind(0.1);
   fillStats(); txt('go-title', title); $('go-title').style.color = color; txt('fail-reason', reason); show('game-over', true, 'flex'); show('hud', false);
 }
-function gameOver(reason) { endGame('MISSION FAILED', '#e74c3c', reason); SND.play('boom'); }
-function winGame() { endGame('MISSION SUCCESS', '#2ecc71', `You saved the outpost! All ${TASK_COUNT} tasks completed.`); SND.play('done'); }
-$('startBtn').addEventListener('click', startGame);
+
+function gameOver(reason) {
+    endGame('MISSION FAILED', '#e74c3c', reason);
+    SND.play('boom');
+    if (window.Net) Net.notifyGameOver(reason);
+}
+
+function winGame() {
+    endGame('MISSION SUCCESS', '#2ecc71', `You saved the outpost! All ${TASK_COUNT} tasks completed.`);
+    SND.play('done');
+    if (window.Net) Net.notifyGameOver('__win__');
+}
+
+$('start-btn').addEventListener('click', startGame);
 
 // ---------------------------------------------------------------------
 // 30. MAIN LOOP
@@ -2006,6 +2104,7 @@ function menuFrame(dt) {
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (window.Net) Net.update(dt);
   if (G.state === 'playing') simulate(dt);
   else if (G.state === 'menu') menuFrame(dt);
   else if (G.state === 'over') { G.time += dt; updateCamera(dt); worldVisuals(dt, player.inHover ? hv.pos : player.pos); }
@@ -2046,37 +2145,6 @@ if (questArrow.visible && tasks.length > 0 && taskIdx < tasks.length) {
 }
 switchRole(1);
 animate();
-// =====================================================================
-// START BUTTON CONNECTION (Add this if missing)
-// =====================================================================
-document.getElementById('start-btn').addEventListener('click', () => {
-    // 1. Hide the menu overlay
-    document.getElementById('menu').style.display = 'none';
-    
-    // 2. Change game state to 'playing'
-    G.state = 'playing';
-    
-    // 3. Initialize Audio (needs a click to start)
-    if (typeof SND !== 'undefined') {
-        SND.init();
-        SND.startMusic();
-    }
-    
-    // 4. Generate the 50 tasks
-    if (typeof generateTasks === 'function') {
-        tasks = generateTasks();
-        taskIdx = 0;
-        if (typeof updateTaskUI === 'function') updateTaskUI();
-    }
-    
-    // 5. Lock the mouse for 3D camera control
-    if (typeof lockMouse === 'function') {
-        lockMouse();
-    }
-    
-    console.log("Game Started!");
-});
-
 
 // =====================================================================
 // MOBILE TOUCH CONTROLS
