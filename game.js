@@ -2102,6 +2102,13 @@ function menuFrame(dt) {
   worldVisuals(dt, V3(0, 0, 0));
 }
 function animate() {
+  window._fps = window._fps || 0;
+window._ft = window._ft || performance.now();
+if (performance.now() - window._ft > 1000) {
+  console.log('FPS:', window._fps);
+  window._fps = 0; window._ft = performance.now();
+}
+window._fps++;
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.Net) Net.update(dt);
