@@ -1727,6 +1727,7 @@ function updateHover(dt) {
 // ---------------------------------------------------------------------
 function updateInteract(dt) {
   const p = player; let prompt = '', working = false;
+  
   if (p.inHover) {
     if (p.hoverRole === 'passenger') {
       prompt = 'Press E to exit passenger seat';
@@ -1735,15 +1736,32 @@ function updateInteract(dt) {
       if (hv.alt < 14 || hv.fuel <= 0) prompt = 'Press E to exit hover';
       if (pressed.e) exitHover();
     }
-    p.taskProg = Math.max(0, p.taskProg - dt * 50); return prompt;
+    p.taskProg = Math.max(0, p.taskProg - dt * 50); 
+    return prompt;
   }
+  
   const x = p.pos.x, y = p.pos.y, z = p.pos.z;
-  let bay = null; for (const b of SPAWNERS) if (Math.hypot(x - b.console.x, z - b.console.z) < 10 && Math.abs(y - b.y) < 12) { bay = b; break; }
-      if (bay) {
+  
+  let bay = null; 
+  for (const b of SPAWNERS) if (Math.hypot(x - b.console.x, z - b.console.z) < 10 && Math.abs(y - b.y) < 12) { bay = b; break; }
+  
+  // 1. Check for nearby remote hovers first
+  let nearRemoteHover = null;
+  let nearRemoteOwner = null;
+  if (window.Net && Net.connected) {
+    for (const ownerId in Net.remoteHovers) {
+      const r = Net.remoteHovers[ownerId];
+      const d = Math.hypot(x - r.obj.group.position.x, z - r.obj.group.position.z);
+      if (d < 14 && Math.abs(y - r.obj.group.position.y) < 10) { 
+        nearRemoteHover = r; nearRemoteOwner = ownerId; break; 
+      }
+    }
+  }
+
+  // 2. Interaction logic (Priority chain)
+  if (bay) {
     prompt = G.spawnCd > 0 ? `Hover fabricator recharging: ${Math.ceil(G.spawnCd)}s` : 'Press E to open Hover Fabricator';
-    
     if (pressed.e) {
-        // If you want to destroy the old hover when opening the menu:
         if (hv.alive) {
             hv.alive = false;
             if (hv.obj && hv.obj.group) hv.obj.group.visible = false;
@@ -1752,33 +1770,19 @@ function updateInteract(dt) {
         openHoverMenu(bay); 
     }
   }
-     else if (hv.alive && !hv.spawn && Math.hypot(x - hv.pos.x, z - hv.pos.z) < 14 && Math.abs(y - hv.pos.y) < 10) {
-    prompt = 'Press E to board hover'; if (pressed.e) enterHover();
-  }
-  else if ((() => {
-    // Check if we are near someone else's hover
-    if (!window.Net || !Net.connected) return false;
-    let targetHover = null, targetOwner = null;
-    for (const ownerId in Net.remoteHovers) {
-      const r = Net.remoteHovers[ownerId];
-      const d = Math.hypot(x - r.obj.group.position.x, z - r.obj.group.position.z);
-      if (d < 14 && Math.abs(y - r.obj.group.position.y) < 10) { targetHover = r; targetOwner = ownerId; break; }
-    }
-    if (!targetHover) return false; // Not near a hover, move to next else-if!
-    
-    // If we ARE near a hover, do the prompt logic:
-    if (targetHover.passengerId) {
+  else if (hv.alive && !hv.spawn && Math.hypot(x - hv.pos.x, z - hv.pos.z) < 14 && Math.abs(y - hv.pos.y) < 10) {
+    prompt = 'Press E to board hover'; 
+    if (pressed.e) enterHover();
+  } 
+  else if (nearRemoteHover) {
+    if (nearRemoteHover.passengerId) {
       prompt = 'Hover is full';
     } else if (player.hoverRole === 'driver') {
       prompt = 'Exit your own hover first';
     } else {
       prompt = 'Press E to board as passenger';
-      if (pressed.e) {
-        Net.send({ type: 'hoverBoardRequest', hoverOwnerId: targetOwner });
-      }
+      if (pressed.e) Net.send({ type: 'hoverBoardRequest', hoverOwnerId: nearRemoteOwner });
     }
-    return true; // Tells the game "I handled this, stop checking down the chain"
-  })()) {
   }
   else if (Math.hypot(x - O2_TOWER.x, z - O2_TOWER.z) < O2_TOWER.radius && Math.abs(y - O2_TOWER.y) < 12) {
     if (p.role !== 3) prompt = 'O2 Tower requires MEDIC (press 3)';
@@ -1792,32 +1796,30 @@ function updateInteract(dt) {
         if (p.o2 >= 100) { p.o2 = 100; p.o2cd = 30; SND.play('door'); }
       }
     }
-  } else if (taskIdx < tasks.length) {
+  } 
+  else if (taskIdx < tasks.length) {
     const t = tasks[taskIdx];
-    
-    // FIXED: Removed the strict Y-axis check (< 8) so you can do tasks on platforms!
+    // Removed strict Y-axis check so you can do tasks on platforms
     if (Math.hypot(x - t.pos.x, z - t.pos.z) < t.radius) {
       if (p.role === t.role) {
         prompt = `Hold E to ${t.text}`;
         if (keys.e) {
           working = true; p.workT = 0.15; p.taskProg += dt * (100 / t.duration) * (p.role === 1 ? 1.25 : 1);
-          if (window.Net) Net.addPower(dt * 8);
-          else p.power = Math.min(100, p.power + dt * 8);
+          if (window.Net) Net.addPower(dt * 8); else p.power = Math.min(100, p.power + dt * 8);
           if (Math.random() < 0.2) SND.play('work');
           if (Math.random() < 0.6) sparks.emit(x + Math.sin(p.face) * 2, y + 2.8, z + Math.cos(p.face) * 2, rand(-8, 8), rand(2, 10), rand(-8, 8), 0.5, 1.4, 0.1, 0xffd24a, 1, 30);
           
-          // Complete the task
           if (p.taskProg >= 100) {
               completeTask();
-              show('task-bar-bg', false); // Hide the progress bar when done
+              show('task-bar-bg', false); 
           }
         }
       } else prompt = `Requires ${ROLES[t.role].name}  (press ${t.role})`;
     }
   }
+  
   if (!working) p.taskProg = Math.max(0, p.taskProg - dt * 50);
   
-  // Update the UI progress bar
   if (working || p.taskProg > 0) {
       bar('task-bar', p.taskProg);
       show('task-bar-bg', true);
