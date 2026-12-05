@@ -12,6 +12,8 @@ const Net = {
     syncTimer: 0, powerTimer: 0, powerFlushTimer: 0, hoverTimer: 0,
     powerAccum: 0,
     _hoverWasAlive: false,
+    kickMenuOpen: false,
+    kickMenuEl: null,
 
     init() { this._injectUI(); },
 
@@ -92,6 +94,10 @@ const Net = {
             }
 
             switch (data.type) {
+                case 'kicked':
+                    alert('You have been kicked from the server by the Host.');
+                    window.location.reload(); // Instantly reboot the game for them
+                    break;
                 case 'sync': this._handleRemoteSync(from, data); break;
                 case 'baseSync': if (!this.isHost && data.power !== undefined) player.power = data.power; break;
                 case 'powerAdd': if (this.isHost) player.power = Math.min(100, player.power + (data.amount || 0)); break;
@@ -390,11 +396,18 @@ const Net = {
     },
 
     /* ---------- UI ---------- */
-    _injectUI() {
+        _injectUI() {
         const menu = document.querySelector('#menu .menu-content') ||
                      document.getElementById('menu') ||
                      document.querySelector('.menu-content');
         if (!menu) return;
+
+        // Create the dark background for the Kick Menu
+        this.kickMenuEl = document.createElement('div');
+        this.kickMenuEl.id = 'kick-menu-overlay';
+        this.kickMenuEl.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(10,5,15,0.92); z-index:9999; flex-direction:column; align-items:center; justify-content:center; color:#fff; font-family:"Share Tech Mono",monospace; backdrop-filter: blur(5px); touch-action: auto;';
+        document.body.appendChild(this.kickMenuEl);
+
 
         const startBtn = document.getElementById('start-btn') || menu.querySelector('button.btn-primary');
 
@@ -416,22 +429,116 @@ const Net = {
 
         const hud = document.getElementById('hud');
         if (hud) {
+            // 1. Room & Crew Badges
             const badge = document.createElement('div');
             badge.id = 'net-badges';
             badge.style.cssText = 'position:absolute; top:14px; left:50%; transform:translateX(-50%); display:none; gap:8px; font-family:"Share Tech Mono",monospace; font-size:.72rem; z-index:400; pointer-events:none;';
             badge.innerHTML = `<span id="hud-room-code" style="color:#7ff6ff; padding:.2rem .6rem; border:1px solid #7ff6ff; border-radius:3px; letter-spacing:.1em; background:rgba(10,5,15,.7);">ROOM: <b>-</b></span>
                                <span style="color:#ffd24a; padding:.2rem .6rem; border:1px solid #ffd24a; border-radius:3px; letter-spacing:.1em; background:rgba(10,5,15,.7);">CREW: <b id="net-crew-count">1</b></span>`;
             hud.appendChild(badge);
+            
+            // 2. Mobile / Touch Kick Button (Only visible to Host)
+            const mobileKickBtn = document.createElement('button');
+            mobileKickBtn.id = 'net-mobile-kick-btn';
+            mobileKickBtn.innerText = 'KICK';
+            mobileKickBtn.style.cssText = 'position:absolute; top:60px; left:15px; display:none; background:#e74c3c; color:#fff; border:2px solid #ff9999; padding:8px 16px; font-family:"Orbitron",sans-serif; font-size:12px; border-radius:6px; cursor:pointer; z-index:400; pointer-events:auto; box-shadow:0 0 10px rgba(231,76,60,0.5); touch-action:manipulation;';
+            hud.appendChild(mobileKickBtn);
+
+            mobileKickBtn.addEventListener('click', () => this.toggleKickMenu());
+            mobileKickBtn.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggleKickMenu(); });
+
+            // 3. PC Keyboard Listener (K to open, 1-9 to kick)
+            window.addEventListener('keydown', (e) => {
+                if (this.isHost && G.state === 'playing' && !this.kickMenuOpen && e.code === 'KeyK') {
+                    this.toggleKickMenu();
+                    return;
+                }
+
+                if (this.kickMenuOpen) {
+                    if (e.code === 'KeyK' || e.code === 'Escape') {
+                        this.toggleKickMenu();
+                        return;
+                    }
+                    
+                    const match = e.code.match(/^Digit([1-9])$/);
+                    if (match) {
+                        const idx = parseInt(match[1]) - 1;
+                        const ids = Object.keys(this.remotes);
+                        if (idx >= 0 && idx < ids.length) {
+                            this._doKick(ids[idx]);
+                        }
+                    }
+                }
+            });
+            
+            this._updatePlayerCount(); 
         }
+    },
+        toggleKickMenu() {
+        this.kickMenuOpen = !this.kickMenuOpen;
+        if (!this.kickMenuOpen) {
+            this.kickMenuEl.style.display = 'none';
+            if (typeof lockMouse === 'function') lockMouse();
+            return;
+        }
+
+        // Open menu
+        document.exitPointerLock(); // Safe on mobile, unlocks mouse on PC
+        this.kickMenuEl.style.display = 'flex';
+        
+        const ids = Object.keys(this.remotes);
+        let html = `<h2 style="color:#e74c3c; letter-spacing:.2em; margin-bottom:20px; font-family:'Orbitron',sans-serif; text-align:center;">KICK OPERATOR</h2>`;
+        
+        if (ids.length === 0) {
+            html += `<p style="color:#aaa; font-size:1.2rem; text-align:center;">No other players connected.</p>`;
+        } else {
+            ids.forEach((id, i) => {
+                html += `
+                <div class="kick-row" data-id="${id}" style="margin:12px 0; font-size:1.5rem; cursor:pointer; padding:10px 20px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; text-align:center; width:80%; max-width:300px; transition:background 0.2s;">
+                    <span style="color:#ffd24a">[${i+1}]</span> P-${id.substring(0,4)}
+                </div>`;
+            });
+            html += `<p style="margin-top:30px; color:#7ff6ff; font-size:.9rem; text-align:center;">Tap to kick, or press number key.<br>Press [K] or [ESC] to cancel.</p>`;
+        }
+        
+        this.kickMenuEl.innerHTML = html;
+
+        // Attach touch/click events for mobile
+        this.kickMenuEl.querySelectorAll('.kick-row').forEach(row => {
+            const handleKick = (e) => {
+                e.preventDefault();
+                this._doKick(row.dataset.id);
+            };
+            row.addEventListener('click', handleKick);
+            row.addEventListener('touchstart', handleKick, { passive: false });
+        });
+    },
+
+    _doKick(targetId) {
+        if (!this.connections[targetId]) return;
+        
+        this.connections[targetId].send({ type: 'kicked' });
+        setTimeout(() => this.connections[targetId].close(), 100);
+        
+        if (typeof toast === 'function') toast(`Kicked P-${targetId.substring(0,4)}`, 2000);
+        
+        this.toggleKickMenu(); // Close menu
     },
     _setStatus(html) { const el = document.getElementById('lobby-status'); if (el) el.innerHTML = html; },
     _showRoomBadge(code) {
         const b = document.getElementById('net-badges'); if (b) b.style.display = 'flex';
         const rc = document.getElementById('hud-room-code'); if (rc) rc.innerHTML = `ROOM: <b>${code}</b>`;
     },
-    _updatePlayerCount() {
+        _updatePlayerCount() {
         const el = document.getElementById('net-crew-count');
         if (el) el.textContent = 1 + Object.keys(this.remotes).length;
+        
+        // Show kick button ONLY for host if there are players
+                    const kickBtn = document.getElementById('net-mobile-kick-btn');
+        if (kickBtn) {
+            const showKick = this.isHost && Object.keys(this.remotes).length > 0 && G.state === 'playing';
+            kickBtn.style.display = showKick ? 'block' : 'none';
+        }
     },
 };
 
