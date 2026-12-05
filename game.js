@@ -1752,29 +1752,33 @@ function updateInteract(dt) {
         openHoverMenu(bay); 
     }
   }
-   else if (hv.alive && !hv.spawn && Math.hypot(x - hv.pos.x, z - hv.pos.z) < 14 && Math.abs(y - hv.pos.y) < 10) {
+     else if (hv.alive && !hv.spawn && Math.hypot(x - hv.pos.x, z - hv.pos.z) < 14 && Math.abs(y - hv.pos.y) < 10) {
     prompt = 'Press E to board hover'; if (pressed.e) enterHover();
   }
-  else if (window.Net && Net.connected) {
-    // Near another player's hover? Offer passenger boarding.
+  else if ((() => {
+    // Check if we are near someone else's hover
+    if (!window.Net || !Net.connected) return false;
     let targetHover = null, targetOwner = null;
     for (const ownerId in Net.remoteHovers) {
       const r = Net.remoteHovers[ownerId];
       const d = Math.hypot(x - r.obj.group.position.x, z - r.obj.group.position.z);
       if (d < 14 && Math.abs(y - r.obj.group.position.y) < 10) { targetHover = r; targetOwner = ownerId; break; }
     }
-    if (targetHover) {
-      if (targetHover.passengerId) {
-        prompt = 'Hover is full';
-      } else if (player.hoverRole === 'driver') {
-        prompt = 'Exit your own hover first';
-      } else {
-        prompt = 'Press E to board as passenger';
-        if (pressed.e) {
-          Net.send({ type: 'hoverBoardRequest', hoverOwnerId: targetOwner });
-        }
+    if (!targetHover) return false; // Not near a hover, move to next else-if!
+    
+    // If we ARE near a hover, do the prompt logic:
+    if (targetHover.passengerId) {
+      prompt = 'Hover is full';
+    } else if (player.hoverRole === 'driver') {
+      prompt = 'Exit your own hover first';
+    } else {
+      prompt = 'Press E to board as passenger';
+      if (pressed.e) {
+        Net.send({ type: 'hoverBoardRequest', hoverOwnerId: targetOwner });
       }
     }
+    return true; // Tells the game "I handled this, stop checking down the chain"
+  })()) {
   }
   else if (Math.hypot(x - O2_TOWER.x, z - O2_TOWER.z) < O2_TOWER.radius && Math.abs(y - O2_TOWER.y) < 12) {
     if (p.role !== 3) prompt = 'O2 Tower requires MEDIC (press 3)';
