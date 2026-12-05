@@ -477,7 +477,7 @@ const Net = {
             this._updatePlayerCount(); 
         }
     },
-        toggleKickMenu() {
+            toggleKickMenu() {
         this.kickMenuOpen = !this.kickMenuOpen;
         if (!this.kickMenuOpen) {
             this.kickMenuEl.style.display = 'none';
@@ -486,14 +486,14 @@ const Net = {
         }
 
         // Open menu
-        document.exitPointerLock(); // Safe on mobile, unlocks mouse on PC
+        document.exitPointerLock(); 
         this.kickMenuEl.style.display = 'flex';
         
         const ids = Object.keys(this.remotes);
         let html = `<h2 style="color:#e74c3c; letter-spacing:.2em; margin-bottom:20px; font-family:'Orbitron',sans-serif; text-align:center;">KICK OPERATOR</h2>`;
         
         if (ids.length === 0) {
-            html += `<p style="color:#aaa; font-size:1.2rem; text-align:center;">No other players connected.</p>`;
+            html += `<p style="color:#aaa; font-size:1.2rem; text-align:center; margin-bottom:20px;">No other players connected.</p>`;
         } else {
             ids.forEach((id, i) => {
                 html += `
@@ -501,8 +501,10 @@ const Net = {
                     <span style="color:#ffd24a">[${i+1}]</span> P-${id.substring(0,4)}
                 </div>`;
             });
-            html += `<p style="margin-top:30px; color:#7ff6ff; font-size:.9rem; text-align:center;">Tap to kick, or press number key.<br>Press [K] or [ESC] to cancel.</p>`;
         }
+        
+        // THIS TEXT NOW ALWAYS SHOWS
+        html += `<p style="margin-top:30px; color:#7ff6ff; font-size:.9rem; text-align:center; line-height: 1.6;">Tap name to kick, or press number key.<br>Press <b>[K]</b> or <b>[ESC]</b> to cancel.</p>`;
         
         this.kickMenuEl.innerHTML = html;
 
@@ -510,11 +512,19 @@ const Net = {
         this.kickMenuEl.querySelectorAll('.kick-row').forEach(row => {
             const handleKick = (e) => {
                 e.preventDefault();
+                e.stopPropagation(); // Prevents closing the menu when clicking the row
                 this._doKick(row.dataset.id);
             };
             row.addEventListener('click', handleKick);
             row.addEventListener('touchstart', handleKick, { passive: false });
         });
+
+        // NEW: Click anywhere on the dark background to close
+        this.kickMenuEl.onclick = (e) => {
+            if (e.target === this.kickMenuEl) { // Only close if clicking the background, not the rows
+                this.toggleKickMenu();
+            }
+        };
     },
 
     _doKick(targetId) {
