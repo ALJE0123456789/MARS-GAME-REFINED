@@ -437,12 +437,15 @@ const Net = {
                                <span style="color:#ffd24a; padding:.2rem .6rem; border:1px solid #ffd24a; border-radius:3px; letter-spacing:.1em; background:rgba(10,5,15,.7);">CREW: <b id="net-crew-count">1</b></span>`;
             hud.appendChild(badge);
             
-            // 2. Mobile / Touch Kick Button (Only visible to Host)
+                        // 2. Mobile / Touch Kick Button (Only visible to Host)
             const mobileKickBtn = document.createElement('button');
             mobileKickBtn.id = 'net-mobile-kick-btn';
             mobileKickBtn.innerText = 'KICK';
-            mobileKickBtn.style.cssText = 'position:absolute; top:60px; left:15px; display:none; background:#e74c3c; color:#fff; border:2px solid #ff9999; padding:8px 16px; font-family:"Orbitron",sans-serif; font-size:12px; border-radius:6px; cursor:pointer; z-index:400; pointer-events:auto; box-shadow:0 0 10px rgba(231,76,60,0.5); touch-action:manipulation;';
-            hud.appendChild(mobileKickBtn);
+            // Styled to match the CREW/ROOM badges exactly
+            mobileKickBtn.style.cssText = 'display:none; color:#ff4d4d; padding:.2rem .6rem; border:1px solid #ff4d4d; border-radius:3px; letter-spacing:.1em; background:rgba(10,5,15,.7); font-family:"Share Tech Mono",monospace; font-size:.72rem; cursor:pointer; pointer-events:auto; touch-action:manipulation; box-shadow: 0 0 8px rgba(255,77,77,0.4);';
+            
+            // Append to the badge container instead of the HUD directly!
+            badge.appendChild(mobileKickBtn);
 
             mobileKickBtn.addEventListener('click', () => this.toggleKickMenu());
             mobileKickBtn.addEventListener('touchstart', (e) => { e.preventDefault(); this.toggleKickMenu(); });
@@ -529,15 +532,14 @@ const Net = {
         const b = document.getElementById('net-badges'); if (b) b.style.display = 'flex';
         const rc = document.getElementById('hud-room-code'); if (rc) rc.innerHTML = `ROOM: <b>${code}</b>`;
     },
-        _updatePlayerCount() {
+            _updatePlayerCount() {
         const el = document.getElementById('net-crew-count');
         if (el) el.textContent = 1 + Object.keys(this.remotes).length;
         
-        // Show kick button ONLY for host if there are players
-                    const kickBtn = document.getElementById('net-mobile-kick-btn');
+        const kickBtn = document.getElementById('net-mobile-kick-btn');
         if (kickBtn) {
             const showKick = this.isHost && Object.keys(this.remotes).length > 0 && G.state === 'playing';
-            kickBtn.style.display = showKick ? 'block' : 'none';
+            kickBtn.style.display = showKick ? 'inline-block' : 'none';
         }
     },
 };
